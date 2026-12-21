@@ -1,0 +1,58 @@
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+
+# Dataset - keep local
+data/
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+
+# Trained models and outputs
+outputs/
+*.keras
+*.h5
+*.pb
+*.ckpt
+*.weights.h5
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+.env
+
+# Dataset - keep local
+data/
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+
+# Trained models and outputs
+outputs/
+*.keras
+*.h5
+*.pb
+*.ckpt
+*.weights.h5
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
