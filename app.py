@@ -1,106 +1,134 @@
-"""
-app.py — Streamlit web app for Dog Skin Disease Detection.
 
-Run:
-    streamlit run app.py
-"""
 import streamlit as st
 import tensorflow as tf
 import numpy as np
-from PIL import Image
-from config import MODEL_PATH, IMG_SIZE, CLASS_NAMES, TREATMENT
 
-# ── Page config ────────────────────────────────────────────────────────────────
+from pathlib import Path
+from PIL import Image
+
+from config import IMG_SIZE, CLASS_NAMES, TREATMENT
+
 st.set_page_config(
-    page_title="🐾 Dog Skin Disease Detector",
+    page_title="Dog Skin Disease Detection",
     page_icon="🐾",
     layout="centered",
 )
 
-# ── Load model (cached) ────────────────────────────────────────────────────────
-@st.cache_resource
-def load_model():
-    return tf.keras.models.load_model(str(MODEL_PATH))
-
-model = load_model()
-
-# ── Header ─────────────────────────────────────────────────────────────────────
-st.title("🐾 Dog Skin Disease Detection")
-st.markdown(
-    "Upload a clear photo of your dog's skin area. "
-    "The AI will analyse it and suggest a possible condition along with treatment guidance.\n\n"
-    "> ⚠️ **Disclaimer:** This tool is for informational purposes only and does **not** replace "
-    "professional veterinary advice. Always consult a licensed veterinarian for diagnosis and treatment."
+MODEL_PATH = (
+    Path(__file__).resolve().parent
+    / "outputs"
+    / "checkpoints"
+    / "dog_skin_cnn_6class.keras"
 )
 
-# ── Sidebar: class info ────────────────────────────────────────────────────────
+
+@st.cache_resource
+def load_model():
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Model file not found: {MODEL_PATH}"
+        )
+
+    return tf.keras.models.load_model(
+        str(MODEL_PATH),
+        compile=False,
+    )
+
+
+st.title("🐾 Dog Skin Disease Detection")
+
+st.markdown(
+    """
+    Upload a clear photograph of your dog's skin.
+    The AI model predicts one of six possible categories.
+
+    **Disclaimer:** This is an experimental AI project, not a
+    veterinary diagnostic tool. Always consult a qualified veterinarian.
+    """
+)
+
 with st.sidebar:
-    st.header("ℹ️ Detectable Conditions")
+    st.header("Detectable Conditions")
+
     for cls in CLASS_NAMES:
-        with st.expander(cls.title()):
+        with st.expander(cls):
             st.write(TREATMENT[cls])
 
-# ── File upload ────────────────────────────────────────────────────────────────
+try:
+    with st.spinner("Loading AI model..."):
+        model = load_model()
+
+    st.success("AI model loaded successfully!")
+
+except Exception as e:
+    st.error("Unable to load the AI model.")
+    st.exception(e)
+    st.stop()
+
+
 uploaded_file = st.file_uploader(
     "Upload a dog skin image",
     type=["jpg", "jpeg", "png"],
-    help="Best results with well-lit, close-up photos of the affected area.",
 )
 
-if uploaded_file is not None:
-    image = Image.open(uploaded_file).convert("RGB")
-    st.image(image, caption="Uploaded Image", use_column_width=True)
+if uploaded_file:
+    try:
+        image = Image.open(uploaded_file).convert("RGB")
 
-    with st.spinner("Analysing..."):
-        # ── Preprocess ──────────────────────────────────────────────────────────
-        img = image.resize(IMG_SIZE)
-        arr = np.array(img, dtype=np.float32)
-        arr = tf.keras.applications.efficientnet.preprocess_input(arr)
-        arr = np.expand_dims(arr, axis=0)
-
-        # ── Predict ─────────────────────────────────────────────────────────────
-        probs = model.predict(arr, verbose=0)[0]
-
-    top_index  = int(np.argmax(probs))
-    top_class  = CLASS_NAMES[top_index]
-    confidence = float(probs[top_index]) * 100
-
-    # ── Primary result ──────────────────────────────────────────────────────────
-    st.divider()
-    col1, col2 = st.columns([2, 1])
-    with col1:
-        st.subheader("🔍 Predicted Condition")
-        st.markdown(f"### {top_class.title()}")
-    with col2:
-        # Colour-coded confidence
-        colour = "green" if confidence >= 70 else ("orange" if confidence >= 45 else "red")
-        st.metric("Confidence", f"{confidence:.1f}%")
-
-    # Confidence bar for all classes
-    st.subheader("📊 Probability Breakdown")
-    sorted_indices = np.argsort(probs)[::-1]
-    for i in sorted_indices:
-        pct = float(probs[i]) * 100
-        st.write(f"**{CLASS_NAMES[i].title()}**  —  {pct:.1f}%")
-        st.progress(pct / 100)
-
-    # ── Treatment ───────────────────────────────────────────────────────────────
-    st.divider()
-    st.subheader("💊 Treatment Guidance")
-
-    if top_class == "healthy":
-        st.success(TREATMENT["healthy"])
-    elif confidence < 45:
-        st.warning(
-            "⚠️ The model is uncertain about this image. "
-            "Please upload a clearer, well-lit photo or consult a vet directly."
+        st.image(
+            image,
+            caption="Uploaded Image",
+            use_container_width=True,
         )
-        st.info(TREATMENT[top_class])
-    else:
-        st.error(TREATMENT[top_class])
 
-    st.divider()
-    st.caption(
-        "Model: EfficientNetB3 fine-tuned on the Dog Skin Disease Dataset v1 "
-        "(bacterial dermatosis · fungal infection · healthy · hypersensitivity dermatitis)"
-    )
+        with st.spinner("Analysing image..."):
+            img = image.resize(IMG_SIZE)
+            arr = np.array(img, dtype=np.float32)
+            arr = tf.keras.applications.efficientnet.preprocess_input(arr)
+            arr = np.expand_dims(arr, axis=0)
+
+            probs = model.predict(arr, verbose=0)[0]
+
+        if len(probs) != len(CLASS_NAMES):
+            raise ValueError("Model output does not match six classes.")
+
+        top_index = int(np.argmax(probs))
+        top_class = CLASS_NAMES[top_index]
+        confidence = float(probs[top_index]) * 100
+
+        st.divider()
+        st.subheader("🔍 Prediction")
+        st.markdown(f"## {top_class}")
+
+        st.metric("Model confidence", f"{confidence:.2f}%")
+
+        if confidence < 45:
+            st.warning(
+                "The model is uncertain. Do not rely on this prediction."
+            )
+
+        st.divider()
+        st.subheader("📊 Probability Breakdown")
+
+        for i in np.argsort(probs)[::-1]:
+            percentage = float(probs[i]) * 100
+            st.write(f"**{CLASS_NAMES[i]}** — {percentage:.2f}%")
+            st.progress(float(probs[i]))
+
+        st.divider()
+        st.subheader("ℹ️ Information")
+
+        st.info(
+            "This is an image classification result, not a confirmed "
+            "diagnosis. Consult a veterinarian before treatment."
+        )
+
+        st.write(TREATMENT[top_class])
+
+        st.caption(
+            "EfficientNetB3 | Six-class classification | Experimental AI"
+        )
+
+    except Exception as e:
+        st.error("Unable to process this image.")
+        st.exception(e)
